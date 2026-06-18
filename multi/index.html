@@ -1,0 +1,2396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>StockFlow — Inventory Management</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root {
+            --bg: #0a0a0f;
+            --surface: #13131a;
+            --surface2: #1c1c26;
+            --border: rgba(255,255,255,0.07);
+            --border2: rgba(255,255,255,0.12);
+            --accent: #6c63ff;
+            --accent2: #a78bfa;
+            --accent3: #38bdf8;
+            --text: #f0f0f8;
+            --muted: #8888aa;
+            --danger: #f87171;
+            --success: #34d399;
+            --warning: #fbbf24;
+            --radius: 14px;
+            --radius-sm: 8px;
+            --font-display: 'Syne', sans-serif;
+            --font-body: 'DM Sans', sans-serif;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: var(--font-body);
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ========== NOISE OVERLAY ========== */
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* ========== GRID BG ========== */
+        body::after {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image:
+                linear-gradient(rgba(108,99,255,0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(108,99,255,0.03) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* ========== GLOW ORBS ========== */
+        .orb {
+            position: fixed;
+            border-radius: 50%;
+            filter: blur(80px);
+            pointer-events: none;
+            z-index: 0;
+        }
+        .orb-1 {
+            width: 500px; height: 500px;
+            background: rgba(108,99,255,0.12);
+            top: -150px; left: -100px;
+        }
+        .orb-2 {
+            width: 400px; height: 400px;
+            background: rgba(56,189,248,0.08);
+            bottom: -100px; right: -50px;
+        }
+        .orb-3 {
+            width: 300px; height: 300px;
+            background: rgba(167,139,250,0.06);
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+        }
+
+        /* ========== LOADING ========== */
+        #loadingOverlay {
+            display: none;
+            position: fixed;
+            inset: 0;
+            background: rgba(10,10,15,0.85);
+            backdrop-filter: blur(8px);
+            z-index: 9999;
+            align-items: center;
+            justify-content: center;
+            flex-direction: column;
+            gap: 16px;
+        }
+        .spinner {
+            width: 40px; height: 40px;
+            border: 2px solid var(--border2);
+            border-top-color: var(--accent);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        .loading-text {
+            font-family: var(--font-body);
+            font-size: 13px;
+            color: var(--muted);
+            letter-spacing: 0.05em;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ========== LOGIN PAGE ========== */
+        #loginPage {
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+            display: flex;
+        }
+
+        .login-left {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            padding: 60px 80px;
+            max-width: 480px;
+        }
+
+        .login-right {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .login-right-inner {
+            position: relative;
+            z-index: 2;
+            text-align: center;
+            padding: 40px;
+        }
+
+        /* Decorative dashboard mockup on right */
+        .mockup {
+            width: 460px;
+            background: var(--surface);
+            border: 1px solid var(--border2);
+            border-radius: 20px;
+            overflow: hidden;
+            box-shadow: 0 40px 80px rgba(0,0,0,0.5);
+        }
+        .mockup-header {
+            background: var(--surface2);
+            padding: 14px 20px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+        .dot { width: 10px; height: 10px; border-radius: 50%; }
+        .dot-r { background: #f87171; }
+        .dot-y { background: #fbbf24; }
+        .dot-g { background: #34d399; }
+        .mockup-body { padding: 20px; }
+        .mockup-row {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-bottom: 14px;
+        }
+        .mockup-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+        }
+        .mockup-card-label {
+            font-size: 11px;
+            color: var(--muted);
+            margin-bottom: 6px;
+            font-family: var(--font-body);
+        }
+        .mockup-card-value {
+            font-size: 20px;
+            font-weight: 700;
+            font-family: var(--font-display);
+        }
+        .mockup-card-value.purple { color: var(--accent2); }
+        .mockup-card-value.blue { color: var(--accent3); }
+        .mockup-card-value.green { color: var(--success); }
+        .mockup-card-value.amber { color: var(--warning); }
+        .mockup-bar-wrap {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+            padding: 14px;
+            margin-bottom: 14px;
+        }
+        .mockup-bar-label {
+            font-size: 11px;
+            color: var(--muted);
+            margin-bottom: 10px;
+        }
+        .bar-row {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 7px;
+        }
+        .bar-name { font-size: 11px; color: var(--muted); width: 60px; flex-shrink: 0; }
+        .bar-track {
+            flex: 1;
+            height: 6px;
+            background: var(--border2);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .bar-fill {
+            height: 100%;
+            border-radius: 3px;
+            animation: barGrow 1.2s ease forwards;
+            transform-origin: left;
+        }
+        @keyframes barGrow { from { width: 0; } }
+        .bar-pct { font-size: 11px; color: var(--muted); width: 28px; text-align: right; }
+
+        /* Login form */
+        .brand-mark {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 48px;
+        }
+        .brand-icon {
+            width: 42px; height: 42px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 10px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+        .brand-name {
+            font-family: var(--font-display);
+            font-size: 22px;
+            font-weight: 800;
+            color: var(--text);
+            letter-spacing: -0.02em;
+        }
+        .brand-sub {
+            font-size: 11px;
+            color: var(--muted);
+            letter-spacing: 0.1em;
+            text-transform: uppercase;
+            margin-top: 1px;
+        }
+
+        .login-heading {
+            font-family: var(--font-display);
+            font-size: 36px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+            line-height: 1.1;
+            margin-bottom: 10px;
+        }
+        .login-heading span {
+            background: linear-gradient(90deg, var(--accent2), var(--accent3));
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+        .login-sub {
+            font-size: 14px;
+            color: var(--muted);
+            margin-bottom: 40px;
+            line-height: 1.6;
+        }
+
+        .field {
+            margin-bottom: 16px;
+        }
+        .field label {
+            display: block;
+            font-size: 12px;
+            font-weight: 500;
+            color: var(--muted);
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            margin-bottom: 8px;
+        }
+        .field-wrap {
+            position: relative;
+        }
+        .field-wrap i {
+            position: absolute;
+            left: 16px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--muted);
+            font-size: 15px;
+            pointer-events: none;
+        }
+        .field-wrap .toggle-pw {
+            position: absolute;
+            right: 14px;
+            top: 50%;
+            transform: translateY(-50%);
+            color: var(--muted);
+            cursor: pointer;
+            font-size: 15px;
+            pointer-events: all;
+            background: none;
+            border: none;
+            padding: 4px;
+            transition: color 0.2s;
+        }
+        .field-wrap .toggle-pw:hover { color: var(--text); }
+        .field input {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: var(--radius-sm);
+            padding: 13px 16px 13px 44px;
+            font-size: 14px;
+            font-family: var(--font-body);
+            color: var(--text);
+            outline: none;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .field input::placeholder { color: var(--muted); }
+        .field input:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(108,99,255,0.15);
+        }
+
+        .remember-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 28px;
+            margin-top: 4px;
+        }
+        .remember-row label {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--muted);
+            cursor: pointer;
+        }
+        .remember-row input[type=checkbox] {
+            width: 16px; height: 16px;
+            accent-color: var(--accent);
+        }
+        .forgot-link {
+            font-size: 13px;
+            color: var(--accent2);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+        .forgot-link:hover { color: var(--text); }
+
+        .btn-login {
+            width: 100%;
+            padding: 14px;
+            background: linear-gradient(135deg, var(--accent) 0%, var(--accent2) 100%);
+            color: white;
+            border: none;
+            border-radius: var(--radius-sm);
+            font-size: 15px;
+            font-weight: 600;
+            font-family: var(--font-display);
+            cursor: pointer;
+            letter-spacing: 0.02em;
+            transition: opacity 0.2s, transform 0.1s;
+            position: relative;
+            overflow: hidden;
+        }
+        .btn-login::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(135deg, rgba(255,255,255,0.15), transparent);
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+        .btn-login:hover::before { opacity: 1; }
+        .btn-login:active { transform: scale(0.99); }
+        .btn-login i { margin-right: 8px; }
+
+        .error-msg {
+            background: rgba(248,113,113,0.1);
+            border: 1px solid rgba(248,113,113,0.25);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: 13px;
+            color: var(--danger);
+            margin-top: 14px;
+            display: none;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .demo-badges {
+            margin-top: 28px;
+            padding-top: 24px;
+            border-top: 1px solid var(--border);
+        }
+        .demo-badges-label {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            margin-bottom: 12px;
+        }
+        .badge-row {
+            display: flex;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .badge {
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: 6px;
+            padding: 7px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            cursor: pointer;
+            transition: border-color 0.2s, color 0.2s;
+            font-family: var(--font-body);
+        }
+        .badge strong { color: var(--text); font-weight: 500; }
+        .badge:hover { border-color: var(--accent); color: var(--text); }
+
+        /* ========== MAIN APP ========== */
+        #mainApp {
+            display: none;
+            position: relative;
+            z-index: 1;
+            min-height: 100vh;
+        }
+
+        .app-wrapper {
+            max-width: 1440px;
+            margin: 0 auto;
+        }
+
+        /* APP HEADER */
+        .app-header {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            height: 64px;
+            position: sticky;
+            top: 0;
+            z-index: 100;
+            backdrop-filter: blur(12px);
+        }
+        .app-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .app-brand-icon {
+            width: 34px; height: 34px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 15px;
+        }
+        .app-brand-name {
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+        }
+        .app-branch-pill {
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: 20px;
+            padding: 4px 12px;
+            font-size: 12px;
+            color: var(--muted);
+            margin-left: 12px;
+        }
+        .app-branch-pill i { margin-right: 5px; color: var(--accent2); }
+
+        .header-right {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+        .user-pill {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: 30px;
+            padding: 6px 16px 6px 6px;
+        }
+        .user-avatar {
+            width: 30px; height: 30px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 12px;
+            font-weight: 700;
+            font-family: var(--font-display);
+        }
+        .user-name-text { font-size: 13px; font-weight: 500; }
+        .role-chip {
+            display: inline-flex;
+            align-items: center;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 10px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+        }
+        .role-admin { background: rgba(248,113,113,0.15); color: var(--danger); }
+        .role-manager { background: rgba(251,191,36,0.15); color: var(--warning); }
+        .role-cashier { background: rgba(52,211,153,0.15); color: var(--success); }
+
+        .btn-logout {
+            background: transparent;
+            border: 1px solid var(--border2);
+            border-radius: 8px;
+            color: var(--muted);
+            padding: 7px 14px;
+            font-size: 13px;
+            cursor: pointer;
+            font-family: var(--font-body);
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+        .btn-logout:hover {
+            border-color: var(--danger);
+            color: var(--danger);
+            transform: none;
+            box-shadow: none;
+        }
+        .btn-logout:hover i { color: var(--danger); }
+
+        /* TABS */
+        .tabs-bar {
+            background: var(--surface);
+            border-bottom: 1px solid var(--border);
+            padding: 0 32px;
+            display: flex;
+            gap: 0;
+            overflow-x: auto;
+            scrollbar-width: none;
+        }
+        .tabs-bar::-webkit-scrollbar { display: none; }
+        .tab-btn {
+            padding: 16px 20px;
+            background: none;
+            border: none;
+            border-bottom: 2px solid transparent;
+            color: var(--muted);
+            font-size: 13px;
+            font-family: var(--font-body);
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            transition: all 0.2s;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .tab-btn:hover { color: var(--text); transform: none; box-shadow: none; }
+        .tab-btn.active { color: var(--accent2); border-bottom-color: var(--accent2); }
+        .tab-btn i { font-size: 14px; }
+
+        /* MAIN CONTENT */
+        .main-content {
+            padding: 28px 32px;
+            background: var(--bg);
+            min-height: calc(100vh - 128px);
+        }
+
+        /* CARDS */
+        .card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 24px;
+            margin-bottom: 20px;
+            transition: border-color 0.2s;
+        }
+        .card:hover { border-color: var(--border2); }
+        .card-title {
+            font-family: var(--font-display);
+            font-size: 16px;
+            font-weight: 700;
+            margin-bottom: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            color: var(--text);
+        }
+        .card-title-left {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .card-title-left i {
+            color: var(--accent2);
+            font-size: 16px;
+        }
+
+        /* STATS */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+        .stat-card {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-radius: var(--radius);
+            padding: 20px;
+            transition: border-color 0.2s, transform 0.2s;
+        }
+        .stat-card:hover { border-color: var(--border2); transform: translateY(-2px); }
+        .stat-label {
+            font-size: 12px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 10px;
+            display: flex;
+            align-items: center;
+            gap: 7px;
+        }
+        .stat-label i { font-size: 13px; }
+        .stat-value {
+            font-family: var(--font-display);
+            font-size: 30px;
+            font-weight: 800;
+            letter-spacing: -0.03em;
+        }
+        .stat-value.purple { color: var(--accent2); }
+        .stat-value.blue { color: var(--accent3); }
+        .stat-value.green { color: var(--success); }
+        .stat-value.amber { color: var(--warning); }
+
+        /* FORMS */
+        .form-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label {
+            font-size: 11px;
+            color: var(--muted);
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            font-weight: 500;
+        }
+        input, select, textarea {
+            background: var(--surface2);
+            border: 1px solid var(--border2);
+            border-radius: var(--radius-sm);
+            padding: 10px 14px;
+            font-size: 13px;
+            font-family: var(--font-body);
+            color: var(--text);
+            outline: none;
+            width: 100%;
+            transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        input::placeholder, textarea::placeholder { color: var(--muted); }
+        input:focus, select:focus, textarea:focus {
+            border-color: var(--accent);
+            box-shadow: 0 0 0 3px rgba(108,99,255,0.12);
+        }
+        select option { background: var(--surface2); }
+
+        /* BUTTONS */
+        button {
+            padding: 9px 18px;
+            background: linear-gradient(135deg, var(--accent), var(--accent2));
+            color: white;
+            border: none;
+            border-radius: var(--radius-sm);
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: 600;
+            font-family: var(--font-body);
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: opacity 0.2s, transform 0.1s;
+            white-space: nowrap;
+        }
+        button:hover { opacity: 0.88; transform: translateY(-1px); box-shadow: 0 6px 20px rgba(108,99,255,0.3); }
+        button:active { transform: scale(0.98); }
+        button.success { background: linear-gradient(135deg, #059669, #34d399); }
+        button.success:hover { box-shadow: 0 6px 20px rgba(52,211,153,0.25); }
+        button.danger { background: linear-gradient(135deg, #dc2626, #f87171); }
+        button.danger:hover { box-shadow: 0 6px 20px rgba(248,113,113,0.25); }
+        button.warning { background: linear-gradient(135deg, #d97706, #fbbf24); }
+        button.warning:hover { box-shadow: 0 6px 20px rgba(251,191,36,0.25); }
+        button.ghost {
+            background: transparent;
+            border: 1px solid var(--border2);
+            color: var(--muted);
+        }
+        button.ghost:hover { border-color: var(--accent2); color: var(--text); box-shadow: none; }
+
+        /* TABLES */
+        .table-container { overflow-x: auto; margin-top: 8px; }
+        table { width: 100%; border-collapse: collapse; font-size: 13px; }
+        thead tr { border-bottom: 1px solid var(--border2); }
+        th {
+            padding: 10px 14px;
+            text-align: left;
+            color: var(--muted);
+            font-size: 11px;
+            font-weight: 600;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+        }
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border);
+            color: var(--text);
+        }
+        tbody tr:hover { background: var(--surface2); }
+        tbody tr:last-child td { border-bottom: none; }
+        .td-strong { font-weight: 600; }
+        code {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 4px;
+            padding: 2px 7px;
+            font-size: 12px;
+            color: var(--accent3);
+            font-family: 'Courier New', monospace;
+        }
+
+        /* ALERTS */
+        .alert {
+            padding: 12px 16px;
+            border-radius: var(--radius-sm);
+            font-size: 13px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 12px;
+            animation: slideDown 0.3s ease;
+        }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+        .alert-success { background: rgba(52,211,153,0.1); border: 1px solid rgba(52,211,153,0.2); color: var(--success); }
+        .alert-error { background: rgba(248,113,113,0.1); border: 1px solid rgba(248,113,113,0.2); color: var(--danger); }
+        .alert-info { background: rgba(56,189,248,0.1); border: 1px solid rgba(56,189,248,0.2); color: var(--accent3); }
+
+        /* MODALS */
+        .modal {
+            display: none;
+            position: fixed;
+            inset: 0;
+            z-index: 1000;
+            background: rgba(10,10,15,0.8);
+            backdrop-filter: blur(8px);
+            align-items: center;
+            justify-content: center;
+        }
+        .modal.open { display: flex; }
+        .modal-content {
+            background: var(--surface);
+            border: 1px solid var(--border2);
+            border-radius: 20px;
+            padding: 28px;
+            width: 90%;
+            max-width: 580px;
+            max-height: 85vh;
+            overflow-y: auto;
+            animation: modalIn 0.25s ease;
+        }
+        @keyframes modalIn { from { opacity: 0; transform: scale(0.96) translateY(10px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+            padding-bottom: 16px;
+            border-bottom: 1px solid var(--border);
+        }
+        .modal-title {
+            font-family: var(--font-display);
+            font-size: 18px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: var(--text);
+        }
+        .modal-title i { color: var(--accent2); }
+        .modal-close {
+            width: 32px; height: 32px;
+            border-radius: 8px;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            color: var(--muted);
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            transition: all 0.2s;
+            padding: 0;
+        }
+        .modal-close:hover { border-color: var(--danger); color: var(--danger); transform: none; box-shadow: none; }
+
+        /* EMPTY STATE */
+        .empty-state {
+            text-align: center;
+            padding: 48px 20px;
+            color: var(--muted);
+        }
+        .empty-state i { font-size: 40px; display: block; margin-bottom: 12px; opacity: 0.4; }
+        .empty-state p { font-size: 14px; }
+
+        /* TYPE CHIPS */
+        .chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 4px;
+            padding: 3px 9px;
+            border-radius: 5px;
+            font-size: 11px;
+            font-weight: 600;
+        }
+        .chip-wholesale { background: rgba(56,189,248,0.12); color: var(--accent3); }
+        .chip-normal { background: rgba(167,139,250,0.12); color: var(--accent2); }
+
+        /* SCROLLBAR */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+
+        /* RESPONSIVE */
+        @media (max-width: 900px) {
+            .login-right { display: none; }
+            .login-left { max-width: 100%; padding: 40px 32px; }
+        }
+        @media (max-width: 640px) {
+            .login-left { padding: 32px 20px; }
+            .app-header { padding: 0 16px; }
+            .main-content { padding: 20px 16px; }
+            .tabs-bar { padding: 0 16px; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="orb orb-1"></div>
+<div class="orb orb-2"></div>
+<div class="orb orb-3"></div>
+
+<!-- Loading -->
+<div id="loadingOverlay" style="display:none; position:fixed; inset:0; background:rgba(10,10,15,0.85); backdrop-filter:blur(8px); z-index:9999; display:none; align-items:center; justify-content:center; flex-direction:column; gap:16px;">
+    <div class="spinner"></div>
+    <p class="loading-text">Loading...</p>
+</div>
+
+<!-- ====== LOGIN ====== -->
+<div id="loginPage">
+    <div class="login-left">
+        <div class="brand-mark">
+            <div class="brand-icon">
+                <i class="fas fa-chart-line" style="color:white;"></i>
+            </div>
+            <div>
+                <div class="brand-name">StockFlow</div>
+                <div class="brand-sub">Inventory System</div>
+            </div>
+        </div>
+
+        <h1 class="login-heading">Welcome<br>back, <span>Manager.</span></h1>
+        <p class="login-sub">Sign in to access your inventory dashboard and manage your branches.</p>
+
+        <div class="field">
+            <label>Username</label>
+            <div class="field-wrap">
+                <i class="fas fa-user"></i>
+                <input type="text" id="loginUsername" placeholder="Enter your username" value="manager" autocomplete="username">
+            </div>
+        </div>
+        <div class="field">
+            <label>Password</label>
+            <div class="field-wrap">
+                <i class="fas fa-lock"></i>
+                <input type="password" id="loginPassword" placeholder="Enter your password" value="manager123" autocomplete="current-password" id="pwInput">
+                <button class="toggle-pw" type="button" onclick="togglePassword(this)" tabindex="-1">
+                    <i class="fas fa-eye"></i>
+                </button>
+            </div>
+        </div>
+
+        <div class="remember-row">
+            <label>
+                <input type="checkbox" checked>
+                Remember me
+            </label>
+            <a href="#" class="forgot-link">Forgot password?</a>
+        </div>
+
+        <button class="btn-login" onclick="login()">
+            <i class="fas fa-arrow-right-to-bracket"></i>
+            Sign in to Dashboard
+        </button>
+
+        <div class="error-msg" id="loginError">
+            <i class="fas fa-circle-exclamation"></i>
+            <span id="loginErrorText">Invalid credentials. Please try again.</span>
+        </div>
+
+        <div class="demo-badges">
+            <div class="demo-badges-label">Quick login — demo accounts</div>
+            <div class="badge-row">
+                <div class="badge" onclick="fillLogin('manager','manager123')">
+                    <strong>Manager</strong> · manager123
+                </div>
+                <div class="badge" onclick="fillLogin('admin','admin123')">
+                    <strong>Admin</strong> · admin123
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="login-right">
+        <div class="login-right-inner">
+            <div class="mockup">
+                <div class="mockup-header">
+                    <div class="dot dot-r"></div>
+                    <div class="dot dot-y"></div>
+                    <div class="dot dot-g"></div>
+                    <span style="font-size:12px; color:var(--muted); margin-left:8px; font-family:var(--font-body);">StockFlow — Dashboard</span>
+                </div>
+                <div class="mockup-body">
+                    <div class="mockup-row">
+                        <div class="mockup-card">
+                            <div class="mockup-card-label">Total Products</div>
+                            <div class="mockup-card-value purple">142</div>
+                        </div>
+                        <div class="mockup-card">
+                            <div class="mockup-card-label">Stock Transfers</div>
+                            <div class="mockup-card-value blue">38</div>
+                        </div>
+                        <div class="mockup-card">
+                            <div class="mockup-card-label">Monthly Revenue</div>
+                            <div class="mockup-card-value green">$24.8k</div>
+                        </div>
+                        <div class="mockup-card">
+                            <div class="mockup-card-label">Active Branches</div>
+                            <div class="mockup-card-value amber">6</div>
+                        </div>
+                    </div>
+                    <div class="mockup-bar-wrap">
+                        <div class="mockup-bar-label">Top selling products</div>
+                        <div class="bar-row">
+                            <span class="bar-name">Rice 5kg</span>
+                            <div class="bar-track"><div class="bar-fill" style="width:84%; background:var(--accent2);"></div></div>
+                            <span class="bar-pct">84%</span>
+                        </div>
+                        <div class="bar-row">
+                            <span class="bar-name">Cooking Oil</span>
+                            <div class="bar-track"><div class="bar-fill" style="width:67%; background:var(--accent3);"></div></div>
+                            <span class="bar-pct">67%</span>
+                        </div>
+                        <div class="bar-row">
+                            <span class="bar-name">Wheat Flour</span>
+                            <div class="bar-track"><div class="bar-fill" style="width:51%; background:var(--success);"></div></div>
+                            <span class="bar-pct">51%</span>
+                        </div>
+                        <div class="bar-row">
+                            <span class="bar-name">Sugar 2kg</span>
+                            <div class="bar-track"><div class="bar-fill" style="width:39%; background:var(--warning);"></div></div>
+                            <span class="bar-pct">39%</span>
+                        </div>
+                    </div>
+                    <div style="background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:12px;">
+                        <div style="font-size:11px; color:var(--muted); margin-bottom:8px;">Recent transfers</div>
+                        <div style="display:flex; justify-content:space-between; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
+                            <span style="color:var(--muted);">Main → Branch A</span>
+                            <span style="color:var(--success);">+50 Rice</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:11px; padding:5px 0; border-bottom:1px solid var(--border);">
+                            <span style="color:var(--muted);">Main → Branch B</span>
+                            <span style="color:var(--success);">+30 Oil</span>
+                        </div>
+                        <div style="display:flex; justify-content:space-between; font-size:11px; padding:5px 0;">
+                            <span style="color:var(--muted);">Main → Branch C</span>
+                            <span style="color:var(--success);">+20 Flour</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- ====== MAIN APP ====== -->
+<div id="mainApp">
+    <div class="app-wrapper">
+        <header class="app-header">
+            <div style="display:flex; align-items:center; gap:0;">
+                <div class="app-brand">
+                    <div class="app-brand-icon">
+                        <i class="fas fa-chart-line" style="color:white; font-size:14px;"></i>
+                    </div>
+                    <span class="app-brand-name">StockFlow</span>
+                </div>
+                <div class="app-branch-pill" id="branchNameDisplay">
+                    <i class="fas fa-store"></i> Branch
+                </div>
+            </div>
+            <div class="header-right">
+                <div class="user-pill">
+                    <div class="user-avatar" id="userAvatar">US</div>
+                    <span class="user-name-text" id="userName">User</span>
+                    <span class="role-chip role-manager" id="roleChip">MANAGER</span>
+                </div>
+                <button class="btn-logout" onclick="logout()">
+                    <i class="fas fa-right-from-bracket"></i> Logout
+                </button>
+            </div>
+        </header>
+
+        <nav class="tabs-bar" id="tabsContainer"></nav>
+        <div class="main-content" id="mainContent"></div>
+    </div>
+</div>
+
+<!-- ====== MODALS ====== -->
+<!-- Branch -->
+<div id="createBranchModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-building"></i> Create New Branch</div>
+            <button class="modal-close" onclick="closeModal('createBranchModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group"><label>Branch Name *</label><input type="text" id="branchName" placeholder="e.g. North Branch"></div>
+            <div class="form-group"><label>Branch Code</label><input type="text" id="branchCode" placeholder="e.g. BR003"></div>
+            <div class="form-group"><label>Location</label><input type="text" id="branchLocation" placeholder="City / Address"></div>
+            <div class="form-group"><label>Manager Name</label><input type="text" id="branchManager" placeholder="Full name"></div>
+            <div class="form-group"><label>Login Username *</label><input type="text" id="branchUsername" placeholder="Branch username"></div>
+            <div class="form-group"><label>Login Password *</label><input type="password" id="branchPassword" placeholder="Set password"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="branchEmail" placeholder="branch@example.com"></div>
+            <div class="form-group"><label>Phone</label><input type="text" id="branchPhone" placeholder="+xx xxx xxx xxxx"></div>
+        </div>
+        <button onclick="createBranch()" style="width:100%;" class="success"><i class="fas fa-plus-circle"></i> Create Branch</button>
+        <div id="createBranchResult" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<!-- Dealer -->
+<div id="createDealerModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-handshake"></i> Add Dealer / Supplier</div>
+            <button class="modal-close" onclick="closeModal('createDealerModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group"><label>Dealer Name *</label><input type="text" id="dealerName" placeholder="Company or person name"></div>
+            <div class="form-group"><label>Contact Person</label><input type="text" id="dealerContact" placeholder="Name"></div>
+            <div class="form-group"><label>Phone</label><input type="text" id="dealerPhone" placeholder="Phone number"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="dealerEmail" placeholder="dealer@example.com"></div>
+            <div class="form-group" style="grid-column:1/-1;"><label>Address</label><textarea id="dealerAddress" placeholder="Full address" rows="2"></textarea></div>
+            <div class="form-group"><label>Default Discount %</label><input type="number" id="dealerDefaultDiscount" placeholder="0"></div>
+        </div>
+        <button onclick="createDealer()" style="width:100%;" class="success"><i class="fas fa-save"></i> Save Dealer</button>
+        <div id="createDealerResult" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<!-- Product -->
+<div id="createProductModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-box"></i> Add New Product</div>
+            <button class="modal-close" onclick="closeModal('createProductModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group" style="grid-column:1/-1;"><label>Product Name *</label><input type="text" id="productName" placeholder="Product name"></div>
+            <div class="form-group"><label>Category</label><select id="productCategory"><option value="">Select Category</option></select></div>
+            <div class="form-group"><label>Brand</label><select id="productBrand"><option value="">Select Brand</option></select></div>
+            <div class="form-group"><label>Purchase Price *</label><input type="number" id="productPurchasePrice" placeholder="0.00"></div>
+            <div class="form-group"><label>Selling Price *</label><input type="number" id="productSellingPrice" placeholder="0.00"></div>
+        </div>
+        <button onclick="createProduct()" style="width:100%;" class="success"><i class="fas fa-save"></i> Save Product</button>
+        <div id="createProductResult" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<!-- Purchase -->
+<div id="purchaseModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-truck"></i> Quick Purchase</div>
+            <button class="modal-close" onclick="closeModal('purchaseModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group"><label>Dealer</label><select id="purchaseDealer"><option value="">Select Dealer</option></select></div>
+            <div class="form-group"><label>Product</label><select id="purchaseProduct"><option value="">Select Product</option></select></div>
+            <div class="form-group"><label>Quantity</label><input type="number" id="purchaseQuantity" placeholder="Units"></div>
+            <div class="form-group"><label>Unit Price</label><input type="number" id="purchasePrice" placeholder="Price per unit"></div>
+        </div>
+        <button onclick="processPurchase()" style="width:100%;" class="success"><i class="fas fa-shopping-cart"></i> Purchase Stock</button>
+        <div id="purchaseResult" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<!-- Customer Settings (Admin Only) -->
+<div id="customerSettingsModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-sliders"></i> Customer Settings — <span id="csModalTitle"></span></div>
+            <button class="modal-close" onclick="closeModal('customerSettingsModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <input type="hidden" id="csCustomerId">
+
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:18px;">
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px;"><i class="fas fa-lock" style="margin-right:6px;color:var(--accent2);"></i>Financial Settings</div>
+            <div class="form-grid">
+                <div class="form-group">
+                    <label>Credit Limit ($)</label>
+                    <input type="number" id="csCreditLimit" placeholder="0.00">
+                </div>
+                <div class="form-group">
+                    <label>Customer Discount %</label>
+                    <input type="number" id="csDiscount" placeholder="0" min="0" max="100">
+                </div>
+            </div>
+        </div>
+
+        <div style="background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px;margin-bottom:18px;">
+            <div style="font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:14px;"><i class="fas fa-tag" style="margin-right:6px;color:var(--warning);"></i>Apply Discount on These Payment Types</div>
+            <div style="display:flex;gap:16px;flex-wrap:wrap;">
+                <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;">
+                    <input type="checkbox" id="csPayCash" style="width:16px;height:16px;accent-color:var(--accent);"> Cash
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;">
+                    <input type="checkbox" id="csPayCredit" style="width:16px;height:16px;accent-color:var(--accent);"> Credit
+                </label>
+                <label style="display:flex;align-items:center;gap:8px;font-size:14px;cursor:pointer;">
+                    <input type="checkbox" id="csPayCheque" style="width:16px;height:16px;accent-color:var(--accent);"> Cheque
+                </label>
+            </div>
+        </div>
+
+        <div style="background:rgba(52,211,153,0.06);border:1px solid rgba(52,211,153,0.15);border-radius:10px;padding:16px;margin-bottom:18px;">
+            <div style="font-size:11px;color:var(--success);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;"><i class="fas fa-shield-halved" style="margin-right:6px;"></i>Manager Permission</div>
+            <label style="display:flex;align-items:flex-start;gap:12px;cursor:pointer;">
+                <input type="checkbox" id="csManagerAllow" style="width:18px;height:18px;accent-color:var(--success);margin-top:2px;flex-shrink:0;">
+                <div>
+                    <div style="font-size:14px;font-weight:500;color:var(--text);">Allow Main Branch Manager to apply this discount</div>
+                    <div style="font-size:12px;color:var(--muted);margin-top:3px;">When enabled, the Main Branch Manager can also apply this customer's discount during sales. When disabled, only Admin can.</div>
+                </div>
+            </label>
+        </div>
+
+        <button onclick="saveCustomerSettings()" class="success" style="width:100%;"><i class="fas fa-save"></i> Save Settings</button>
+        <div id="csResult"></div>
+    </div>
+</div>
+
+<!-- Customer -->
+<div id="addCustomerModal" class="modal">
+    <div class="modal-content">
+        <div class="modal-header">
+            <div class="modal-title"><i class="fas fa-user-plus"></i> Add Customer</div>
+            <button class="modal-close" onclick="closeModal('addCustomerModal')"><i class="fas fa-xmark"></i></button>
+        </div>
+        <div class="form-grid">
+            <div class="form-group" style="grid-column:1/-1;"><label>Customer Name *</label><input type="text" id="newCustomerName" placeholder="Full name"></div>
+            <div class="form-group"><label>Phone</label><input type="text" id="newCustomerPhone" placeholder="Phone number"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="newCustomerEmail" placeholder="Email"></div>
+            <div class="form-group"><label>Customer Type</label>
+                <select id="newCustomerType" onchange="toggleCreditField()">
+                    <option value="normal">Normal Customer</option>
+                    <option value="shop_owner">Shop Owner (Wholesale)</option>
+                </select>
+            </div>
+            <div class="form-group" id="creditLimitField" style="display:none;">
+                <label>Credit Limit</label>
+                <input type="number" id="newCustomerCreditLimit" placeholder="Amount">
+            </div>
+            <div class="form-group" style="grid-column:1/-1;"><label>Address</label><textarea id="newCustomerAddress" placeholder="Address" rows="2"></textarea></div>
+        </div>
+        <button onclick="addNewCustomer()" style="width:100%;" class="success"><i class="fas fa-save"></i> Add Customer</button>
+        <div id="addCustomerResult" style="margin-top:14px;"></div>
+    </div>
+</div>
+
+<script>
+// ==================== CONFIG ====================
+const API_URL = 'api.php';
+let currentUser = null, currentRole = null, currentBranch = null;
+let branches = [], dealers = [], products = [], stockTransfers = [];
+let purchases = [], customers = [], categories = [], brands = [];
+let isLoading = false, dataLoaded = false;
+let purchaseCart = [], saleCart = [];
+
+// ==================== UTILS ====================
+function showLoading() { document.getElementById('loadingOverlay').style.display = 'flex'; }
+function hideLoading() { document.getElementById('loadingOverlay').style.display = 'none'; }
+
+function togglePassword(btn) {
+    const input = btn.closest('.field-wrap').querySelector('input');
+    const icon = btn.querySelector('i');
+    if (input.type === 'password') {
+        input.type = 'text';
+        icon.className = 'fas fa-eye-slash';
+    } else {
+        input.type = 'password';
+        icon.className = 'fas fa-eye';
+    }
+}
+
+function fillLogin(u, p) {
+    document.getElementById('loginUsername').value = u;
+    document.getElementById('loginPassword').value = p;
+}
+
+function toggleCreditField() {
+    const type = document.getElementById('newCustomerType').value;
+    document.getElementById('creditLimitField').style.display = (type === 'shop_owner' && currentRole === 'admin') ? 'flex' : 'none';
+}
+
+// ==================== API ====================
+async function apiCall(action, data = null, params = null) {
+    let url = `${API_URL}?action=${action}`;
+    if (params) url += '&' + new URLSearchParams(params).toString();
+    const options = { method: data ? 'POST' : 'GET', headers: { 'Content-Type': 'application/json' } };
+    if (data) options.body = JSON.stringify(data);
+    try {
+        const res = await fetch(url, options);
+        return await res.json();
+    } catch(e) {
+        return { success: false, message: 'Network error: ' + e.message };
+    }
+}
+
+async function loadAllData() {
+    if (isLoading) return false;
+    isLoading = true;
+    try {
+        const [b,d,p,t,pu,c,cat,br] = await Promise.all([
+            apiCall('getBranches'), apiCall('getDealers'), apiCall('getProducts'),
+            apiCall('getStockTransfers'), apiCall('getPurchases'), apiCall('getCustomers'),
+            apiCall('getCategories'), apiCall('getBrands')
+        ]);
+        if (b.success) branches = b.data || [];
+        if (d.success) dealers = d.data || [];
+        if (p.success) products = p.data || [];
+        if (t.success) stockTransfers = t.data || [];
+        if (pu.success) purchases = pu.data || [];
+        if (c.success) customers = c.data || [];
+        if (cat.success) categories = cat.data || [];
+        if (br.success) brands = br.data || [];
+        dataLoaded = true; isLoading = false; return true;
+    } catch(e) { isLoading = false; return false; }
+}
+
+// ==================== SESSION ====================
+function saveSession() {
+    if (currentUser) localStorage.setItem('sf_session', JSON.stringify({ user: currentUser, role: currentRole, branch: currentBranch, ts: Date.now() }));
+}
+function loadSession() {
+    const s = localStorage.getItem('sf_session');
+    if (s) {
+        try {
+            const d = JSON.parse(s);
+            if (Date.now() - d.ts < 86400000) { currentUser = d.user; currentRole = d.role; currentBranch = d.branch; return true; }
+        } catch(e) {}
+        localStorage.removeItem('sf_session');
+    }
+    return false;
+}
+function clearSession() { localStorage.removeItem('sf_session'); }
+
+// ==================== LOGIN ====================
+async function login() {
+    const username = document.getElementById('loginUsername').value;
+    const password = document.getElementById('loginPassword').value;
+    const errEl = document.getElementById('loginError');
+    errEl.style.display = 'none';
+    if (!username || !password) { showErr('Please enter your username and password'); return; }
+    showLoading();
+    const result = await apiCall('login', { username, password });
+    if (result.success) {
+        currentUser = result.user; currentRole = currentUser.role; currentBranch = currentUser.branch;
+        saveSession();
+        applyUserUI();
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        await loadAllData();
+        renderTabs();
+    } else {
+        showErr(result.message || 'Invalid credentials. Please check and try again.');
+    }
+    hideLoading();
+    function showErr(msg) {
+        document.getElementById('loginErrorText').textContent = msg;
+        errEl.style.display = 'flex';
+    }
+}
+
+function applyUserUI() {
+    const initials = (currentUser.name || 'U').split(' ').map(w=>w[0]).join('').substring(0,2).toUpperCase();
+    document.getElementById('userAvatar').textContent = initials;
+    document.getElementById('userName').textContent = currentUser.name;
+    document.getElementById('branchNameDisplay').innerHTML = `<i class="fas fa-store"></i> ${currentBranch}`;
+    const chip = document.getElementById('roleChip');
+    chip.textContent = currentRole.toUpperCase();
+    chip.className = `role-chip role-${currentRole}`;
+    // Store branch_type on currentUser for role checks
+    if (!currentUser.branch_type) {
+        // Try to infer: if branch name contains 'Main' or 'Head Office', treat as main
+        currentUser.branch_type = (currentBranch || '').toLowerCase().includes('main') ? 'main' : 'branch';
+    }
+}
+
+function logout() {
+    clearSession();
+    currentUser = null; currentRole = null; currentBranch = null; dataLoaded = false;
+    document.getElementById('loginPage').style.display = 'flex';
+    document.getElementById('mainApp').style.display = 'none';
+}
+
+// ==================== TABS ====================
+let currentTab = 'dashboard';
+
+// Helper: is this user the MAIN branch manager?
+function isMainBranchManager() {
+    return currentRole === 'manager' && (currentUser.branch_type === 'main' || currentBranch === 'Main Branch' || currentBranch === 'Main Branch (Head Office)');
+}
+// Helper: is this a regular branch manager (NOT main)?
+function isBranchOnly() {
+    return currentRole === 'manager' && !isMainBranchManager();
+}
+
+function renderTabs() {
+    const isAdmin    = currentRole === 'admin';
+    const isMain     = isMainBranchManager();
+    const isBranch   = isBranchOnly();
+
+    const tabs = [
+        { id: 'dashboard',  label: 'Dashboard',  icon: 'fa-gauge-high',    show: isAdmin || isMain },
+        { id: 'mystock',    label: 'My Stock',    icon: 'fa-boxes-stacked', show: isBranch },
+        { id: 'purchase',   label: 'Purchase',    icon: 'fa-truck',         show: isAdmin || isMain },
+        { id: 'branches',   label: 'Branches',    icon: 'fa-building',      show: isAdmin || isMain },
+        { id: 'allstock',   label: 'All Branch Stock', icon: 'fa-warehouse',show: isAdmin || isMain },
+        { id: 'dealers',    label: 'Dealers',     icon: 'fa-handshake',     show: isAdmin || isMain },
+        { id: 'products',   label: 'Products',    icon: 'fa-boxes-stacked', show: isAdmin || isMain },
+        { id: 'transfer',   label: 'Transfer',    icon: 'fa-right-left',    show: isAdmin || isMain },
+        { id: 'sales',      label: 'Sales',       icon: 'fa-cart-shopping', show: true },
+        { id: 'customers',  label: 'Customers',   icon: 'fa-users',         show: isAdmin || isMain },
+        { id: 'reports',    label: 'Reports',     icon: 'fa-chart-line',    show: isAdmin || isMain }
+    ];
+
+    // Set sensible default tab per role
+    if (isBranch) currentTab = 'mystock';
+
+    const c = document.getElementById('tabsContainer');
+    c.innerHTML = '';
+    tabs.filter(t => t.show).forEach(t => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-btn' + (currentTab === t.id ? ' active' : '');
+        btn.innerHTML = `<i class="fas ${t.icon}"></i> ${t.label}`;
+        btn.dataset.tab = t.id;
+        btn.onclick = () => switchTab(t.id);
+        c.appendChild(btn);
+    });
+    switchTab(currentTab);
+}
+
+async function switchTab(tabId) {
+    currentTab = tabId;
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabId));
+    document.getElementById('mainContent').innerHTML = `<div class="empty-state"><div class="spinner" style="margin:0 auto 12px;"></div><p>Loading...</p></div>`;
+    await loadAllData();
+    const renders = {
+        dashboard:  renderDashboard,
+        mystock:    renderMyStock,
+        allstock:   renderAllBranchStock,
+        purchase:   renderPurchase,
+        branches:   renderBranches,
+        dealers:    renderDealers,
+        products:   renderProducts,
+        transfer:   renderTransfer,
+        sales:      renderSales,
+        customers:  renderCustomers,
+        reports:    renderReports
+    };
+    if (renders[tabId]) renders[tabId]();
+}
+
+// ==================== DASHBOARD (Admin + Main Branch Manager) ====================
+function renderDashboard() {
+    const totalPurchAmt = purchases.reduce((s,p) => s+(p.grand_total||0), 0);
+    // For dashboard stock: show main branch stock (products already loaded with main branch stock)
+    document.getElementById('mainContent').innerHTML = `
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-boxes-stacked" style="color:var(--accent2)"></i> Total Products</div>
+                <div class="stat-value purple">${products.length}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-truck" style="color:var(--accent3)"></i> Total Purchases</div>
+                <div class="stat-value blue">$${totalPurchAmt.toLocaleString()}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-right-left" style="color:var(--success)"></i> Stock Transfers</div>
+                <div class="stat-value green">${stockTransfers.length}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-building" style="color:var(--warning)"></i> Active Branches</div>
+                <div class="stat-value amber">${branches.length}</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-boxes-stacked"></i> Main Branch — Current Stock</div>
+                <button onclick="openModal('purchaseModal')" class="success"><i class="fas fa-plus"></i> Purchase Stock</button>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead><tr><th>Product</th><th>Category</th><th>Main Branch Stock</th><th>Purchase Price</th><th>Selling Price</th></tr></thead>
+                    <tbody>${products.length > 0 ? products.map(p=>`
+                        <tr>
+                            <td class="td-strong">${p.name}</td>
+                            <td>${p.category_name||'-'}</td>
+                            <td>${stockBadge(p.current_stock||0)}</td>
+                            <td>$${p.purchase_price}</td>
+                            <td style="color:var(--success);">$${p.selling_price}</td>
+                        </tr>`).join('') : emptyRow(5, 'fa-box-open', 'No products yet.')}
+                    </tbody>
+                </table>
+            </div>
+        </div>`;
+}
+
+// ==================== MY STOCK (Branch-only manager) ====================
+async function renderMyStock() {
+    // Load this branch's own stock from API
+    showLoading();
+    const myBranch = branches.find(b => b.branch_name === currentBranch || b.username === currentUser.username);
+    let stockData = [];
+    if (myBranch) {
+        const r = await apiCall('getBranchStock', null, { branch_id: myBranch.id });
+        if (r.success) stockData = r.data || [];
+    }
+    hideLoading();
+
+    document.getElementById('mainContent').innerHTML = `
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-store" style="color:var(--accent2)"></i> My Branch</div>
+                <div class="stat-value purple" style="font-size:20px;">${currentBranch}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-boxes-stacked" style="color:var(--accent3)"></i> Products in Stock</div>
+                <div class="stat-value blue">${stockData.filter(s=>s.quantity>0).length}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-cubes" style="color:var(--success)"></i> Total Units</div>
+                <div class="stat-value green">${stockData.reduce((s,i)=>s+(i.quantity||0),0)}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-triangle-exclamation" style="color:var(--warning)"></i> Low Stock (≤5)</div>
+                <div class="stat-value amber">${stockData.filter(s=>s.quantity<=5&&s.quantity>0).length}</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-warehouse"></i> ${currentBranch} — Stock Levels</div>
+            </div>
+            <div class="table-container">
+                <table>
+                    <thead><tr><th>Product</th><th>Quantity Available</th><th>Selling Price</th><th>Status</th></tr></thead>
+                    <tbody>${stockData.length > 0 ? stockData.map(s=>`
+                        <tr>
+                            <td class="td-strong">${s.name}</td>
+                            <td>${stockBadge(s.quantity||0)}</td>
+                            <td style="color:var(--success);">$${s.selling_price}</td>
+                            <td>${stockStatusBadge(s.quantity||0)}</td>
+                        </tr>`).join('') : emptyRow(4, 'fa-box-open', 'No stock in your branch yet.')}
+                    </tbody>
+                </table>
+            </div>
+        </div>`;
+}
+
+// ==================== ALL BRANCH STOCK (Admin + Main Branch Manager) ====================
+async function renderAllBranchStock() {
+    showLoading();
+    // Load stock for every branch
+    const allBranchStock = {};
+    for (const b of branches) {
+        const r = await apiCall('getBranchStock', null, { branch_id: b.id });
+        allBranchStock[b.id] = { branch: b, stock: r.success ? (r.data||[]) : [] };
+    }
+    hideLoading();
+
+    // Build a product→branches matrix
+    // Collect all product ids
+    const productMap = {};
+    Object.values(allBranchStock).forEach(({stock}) => {
+        stock.forEach(s => {
+            if (!productMap[s.id]) productMap[s.id] = { name: s.name, selling_price: s.selling_price, branches: {} };
+        });
+    });
+    Object.values(allBranchStock).forEach(({branch, stock}) => {
+        stock.forEach(s => {
+            if (productMap[s.id]) productMap[s.id].branches[branch.id] = s.quantity || 0;
+        });
+    });
+
+    const sortedBranches = [...branches].sort((a,b) => a.branch_type === 'main' ? -1 : 1);
+
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-warehouse"></i> All Branches — Stock Overview</div>
+                <div style="display:flex;gap:8px;align-items:center;">
+                    <span style="font-size:12px;color:var(--muted);">${branches.length} branches · ${Object.keys(productMap).length} products</span>
+                </div>
+            </div>
+
+            <!-- Branch summary cards -->
+            <div class="stats-grid" style="margin-bottom:24px;">
+                ${sortedBranches.map(b => {
+                    const bStock = allBranchStock[b.id]?.stock || [];
+                    const totalUnits = bStock.reduce((s,i)=>s+(i.quantity||0),0);
+                    const lowCount = bStock.filter(s=>s.quantity<=5&&s.quantity>0).length;
+                    const isMain = b.branch_type === 'main';
+                    return `<div class="stat-card" style="${isMain?'border-color:rgba(108,99,255,0.4);':''}" >
+                        <div class="stat-label">
+                            <i class="fas fa-store" style="color:${isMain?'var(--accent2)':'var(--accent3)'}"></i>
+                            ${b.branch_name}
+                            ${isMain?'<span style="background:rgba(108,99,255,0.15);color:var(--accent2);padding:1px 6px;border-radius:4px;font-size:9px;font-weight:700;margin-left:4px;">MAIN</span>':''}
+                        </div>
+                        <div class="stat-value ${isMain?'purple':'blue'}" style="font-size:26px;">${totalUnits} <span style="font-size:13px;font-weight:400;color:var(--muted);">units</span></div>
+                        ${lowCount>0?`<div style="font-size:11px;color:var(--warning);margin-top:4px;"><i class="fas fa-triangle-exclamation"></i> ${lowCount} low stock</div>`:''}
+                    </div>`;
+                }).join('')}
+            </div>
+
+            <!-- Full stock matrix table -->
+            <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:12px;">Detailed Stock per Branch</div>
+            <div class="table-container">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Product</th>
+                            ${sortedBranches.map(b=>`<th style="text-align:center;">${b.branch_name}${b.branch_type==='main'?' ⭐':''}</th>`).join('')}
+                            <th style="text-align:center;">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${Object.values(productMap).map(p => {
+                            const total = sortedBranches.reduce((s,b)=>s+(p.branches[b.id]||0),0);
+                            return `<tr>
+                                <td class="td-strong">${p.name}</td>
+                                ${sortedBranches.map(b => {
+                                    const qty = p.branches[b.id] || 0;
+                                    return `<td style="text-align:center;">${stockBadgeSmall(qty)}</td>`;
+                                }).join('')}
+                                <td style="text-align:center;"><span style="font-family:var(--font-display);font-weight:700;color:var(--text);">${total}</span></td>
+                            </tr>`;
+                        }).join('')}
+                    </tbody>
+                </table>
+            </div>
+        </div>`;
+}
+
+// ==================== SHARED HELPERS ====================
+function stockBadge(qty) {
+    const color = qty === 0 ? 'var(--danger)' : qty <= 5 ? 'var(--warning)' : 'var(--accent2)';
+    const bg    = qty === 0 ? 'rgba(248,113,113,0.1)' : qty <= 5 ? 'rgba(251,191,36,0.1)' : 'rgba(167,139,250,0.1)';
+    return `<span style="background:${bg};color:${color};padding:3px 10px;border-radius:5px;font-size:12px;font-weight:600;">${qty} units</span>`;
+}
+function stockBadgeSmall(qty) {
+    const color = qty === 0 ? 'var(--danger)' : qty <= 5 ? 'var(--warning)' : 'var(--success)';
+    return `<span style="font-weight:600;color:${color};font-size:13px;">${qty}</span>`;
+}
+function stockStatusBadge(qty) {
+    if (qty === 0)  return `<span style="background:rgba(248,113,113,0.1);color:var(--danger);padding:2px 9px;border-radius:5px;font-size:11px;font-weight:600;">Out of Stock</span>`;
+    if (qty <= 5)   return `<span style="background:rgba(251,191,36,0.1);color:var(--warning);padding:2px 9px;border-radius:5px;font-size:11px;font-weight:600;">Low Stock</span>`;
+    return `<span style="background:rgba(52,211,153,0.1);color:var(--success);padding:2px 9px;border-radius:5px;font-size:11px;font-weight:600;">In Stock</span>`;
+}
+function emptyRow(cols, icon, msg) {
+    return `<tr><td colspan="${cols}"><div class="empty-state"><i class="fas ${icon}"></i><p>${msg}</p></div></td></tr>`;
+}
+
+// ==================== PURCHASE ====================
+function renderPurchase() {
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-truck"></i> Purchase from Dealers</div>
+                <button onclick="openModal('createDealerModal')" class="ghost"><i class="fas fa-plus"></i> New Dealer</button>
+            </div>
+            <div class="form-grid">
+                <div class="form-group"><label>Dealer</label>
+                    <select id="purchaseDealerSelect"><option value="">Select Dealer</option>
+                    ${dealers.map(d=>`<option value="${d.id}">${d.name} (${d.discount_percentage}% off)</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Product</label>
+                    <select id="purchaseProductSelect"><option value="">Select Product</option>
+                    ${products.map(p=>`<option value="${p.id}">${p.name}</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Quantity</label><input type="number" id="purchaseQty" placeholder="Units"></div>
+                <div class="form-group"><label>Unit Price</label><input type="number" id="purchaseUnitPrice" placeholder="Price per unit"></div>
+                <div style="display:flex;align-items:flex-end;">
+                    <button onclick="addToPurchaseCart()"><i class="fas fa-cart-plus"></i> Add to Cart</button>
+                </div>
+            </div>
+            <div id="purchaseCart"></div>
+            <button onclick="completePurchase()" class="success" style="width:100%;margin-top:16px;"><i class="fas fa-check-circle"></i> Complete Purchase</button>
+            <div id="purchaseResultMsg" style="margin-top:14px;"></div>
+        </div>
+        <div class="card">
+            <div class="card-title"><div class="card-title-left"><i class="fas fa-clock-rotate-left"></i> Purchase History</div></div>
+            <div class="table-container"><table>
+                <thead><tr><th>Date</th><th>Dealer</th><th>Branch</th><th>Total Amount</th></tr></thead>
+                <tbody>${purchases.length > 0 ? purchases.map(p=>`
+                    <tr>
+                        <td>${new Date(p.created_at).toLocaleDateString()}</td>
+                        <td class="td-strong">${p.dealer_name||'-'}</td>
+                        <td>${p.branch_name||'-'}</td>
+                        <td style="color:var(--success);">$${p.grand_total||0}</td>
+                    </tr>`).join('') : `<tr><td colspan="4"><div class="empty-state"><i class="fas fa-receipt"></i><p>No purchases yet.</p></div></td></tr>`}
+                </tbody>
+            </table></div>
+        </div>`;
+    purchaseCart = [];
+}
+
+function addToPurchaseCart() {
+    const dealerId = document.getElementById('purchaseDealerSelect').value;
+    const productId = document.getElementById('purchaseProductSelect').value;
+    const qty = parseInt(document.getElementById('purchaseQty').value);
+    const price = parseFloat(document.getElementById('purchaseUnitPrice').value);
+    if (!dealerId||!productId||!qty||!price) { alert('Please fill all fields'); return; }
+    const dealer = dealers.find(d=>d.id==dealerId);
+    const product = products.find(p=>p.id==productId);
+    purchaseCart.push({ dealerId, dealerName: dealer.name, productId, productName: product.name, quantity: qty, unitPrice: price, discount: dealer.discount_percentage||0 });
+    renderPurchaseCart();
+    document.getElementById('purchaseQty').value = '';
+    document.getElementById('purchaseUnitPrice').value = '';
+}
+
+function renderPurchaseCart() {
+    if (purchaseCart.length === 0) { document.getElementById('purchaseCart').innerHTML = ''; return; }
+    const html = `<div style="margin-top:16px;">
+        <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Purchase Cart</div>
+        <div class="table-container"><table>
+            <thead><tr><th>Product</th><th>Dealer</th><th>Qty</th><th>Unit Price</th><th>Discount</th><th>Subtotal</th><th></th></tr></thead>
+            <tbody>${purchaseCart.map((item,i)=>{
+                const sub = item.quantity*item.unitPrice;
+                const total = sub*(1-item.discount/100);
+                return `<tr>
+                    <td class="td-strong">${item.productName}</td>
+                    <td>${item.dealerName}</td>
+                    <td>${item.quantity}</td>
+                    <td>$${item.unitPrice}</td>
+                    <td><span style="color:var(--warning)">${item.discount}%</span></td>
+                    <td style="color:var(--success)">$${total.toFixed(2)}</td>
+                    <td><button onclick="removeFromPurchaseCart(${i})" class="danger" style="padding:5px 10px;font-size:12px;"><i class="fas fa-trash"></i></button></td>
+                </tr>`;}).join('')}
+            </tbody>
+        </table></div></div>`;
+    document.getElementById('purchaseCart').innerHTML = html;
+}
+
+function removeFromPurchaseCart(i) { purchaseCart.splice(i,1); renderPurchaseCart(); }
+
+async function completePurchase() {
+    if (purchaseCart.length === 0) { alert('Cart is empty'); return; }
+    showLoading();
+    const mainBranch = branches.find(b=>b.branch_type==='main');
+    const total = purchaseCart.reduce((s,i)=>s+(i.quantity*i.unitPrice),0);
+    const disc = purchaseCart.reduce((s,i)=>{const sub=i.quantity*i.unitPrice; return s+(sub*(i.discount/100));},0);
+    const result = await apiCall('createPurchase', {
+        dealer_id: parseInt(purchaseCart[0].dealerId), branch_id: mainBranch?mainBranch.id:1,
+        items: purchaseCart.map(i=>({ product_id:parseInt(i.productId), quantity:i.quantity, unit_price:i.unitPrice, discount_percentage:i.discount, total:(i.quantity*i.unitPrice)*(1-i.discount/100) })),
+        total_amount:total, discount_amount:disc, grand_total:total-disc, created_by:currentUser.id
+    });
+    if (result.success) {
+        document.getElementById('purchaseResultMsg').innerHTML = `<div class="alert alert-success"><i class="fas fa-check-circle"></i> Purchase completed! PO #${result.po_number}</div>`;
+        purchaseCart = []; renderPurchaseCart(); await loadAllData();
+        setTimeout(() => { document.getElementById('purchaseResultMsg').innerHTML=''; renderPurchase(); }, 2500);
+    } else {
+        document.getElementById('purchaseResultMsg').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${result.message}</div>`;
+    }
+    hideLoading();
+}
+
+// ==================== BRANCHES ====================
+function renderBranches() {
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-building"></i> Branch Management</div>
+                <div style="display:flex;gap:8px;">
+                    <button onclick="switchTab('allstock')" class="ghost"><i class="fas fa-warehouse"></i> View All Stock</button>
+                    <button onclick="openModal('createBranchModal')" class="success"><i class="fas fa-plus"></i> New Branch</button>
+                </div>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr><th>Code</th><th>Branch Name</th><th>Location</th><th>Manager</th><th>Username</th><th>Email</th><th>Phone</th><th>Stock</th></tr></thead>
+                <tbody>${branches.length > 0 ? branches.sort((a,b)=>a.branch_type==='main'?-1:1).map(b=>`
+                    <tr>
+                        <td><code>${b.branch_code}</code></td>
+                        <td class="td-strong">${b.branch_name}${b.branch_type==='main'?' <span style="background:rgba(108,99,255,0.15);color:var(--accent2);padding:2px 7px;border-radius:4px;font-size:10px;font-weight:700;margin-left:6px;">MAIN</span>':''}</td>
+                        <td>${b.location||'-'}</td>
+                        <td>${b.manager_name||'-'}</td>
+                        <td><code>${b.username}</code></td>
+                        <td>${b.email||'-'}</td>
+                        <td>${b.phone||'-'}</td>
+                        <td><button onclick="viewBranchStock(${b.id},'${b.branch_name.replace(/'/g,"\\'")}'')" style="padding:5px 12px;font-size:12px;" class="ghost"><i class="fas fa-eye"></i> View Stock</button></td>
+                    </tr>`).join('') : emptyRow(8, 'fa-building', 'No branches. Create your first branch.')}
+                </tbody>
+            </table></div>
+        </div>
+        <div id="branchStockPanel"></div>`;
+}
+
+async function viewBranchStock(branchId, branchName) {
+    const panel = document.getElementById('branchStockPanel');
+    panel.innerHTML = `<div class="card"><div class="empty-state"><div class="spinner" style="margin:0 auto 12px;"></div><p>Loading stock for ${branchName}...</p></div></div>`;
+    const r = await apiCall('getBranchStock', null, { branch_id: branchId });
+    const stock = r.success ? (r.data||[]) : [];
+    panel.innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-warehouse"></i> ${branchName} — Current Stock</div>
+                <button onclick="document.getElementById('branchStockPanel').innerHTML=''" class="ghost" style="padding:5px 12px;font-size:12px;"><i class="fas fa-xmark"></i> Close</button>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr><th>Product</th><th>Quantity</th><th>Selling Price</th><th>Status</th></tr></thead>
+                <tbody>${stock.length > 0 ? stock.map(s=>`
+                    <tr>
+                        <td class="td-strong">${s.name}</td>
+                        <td>${stockBadge(s.quantity||0)}</td>
+                        <td style="color:var(--success);">$${s.selling_price}</td>
+                        <td>${stockStatusBadge(s.quantity||0)}</td>
+                    </tr>`).join('') : emptyRow(4, 'fa-box-open', 'No stock in this branch.')}
+                </tbody>
+            </table></div>
+        </div>`;
+    panel.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+// ==================== DEALERS ====================
+function renderDealers() {
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-handshake"></i> Dealer / Supplier Management</div>
+                <button onclick="openModal('createDealerModal')" class="success"><i class="fas fa-plus"></i> Add Dealer</button>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Email</th><th>Discount</th></tr></thead>
+                <tbody>${dealers.length > 0 ? dealers.map(d=>`
+                    <tr>
+                        <td class="td-strong">${d.name}</td>
+                        <td>${d.contact_person||'-'}</td>
+                        <td>${d.phone||'-'}</td>
+                        <td>${d.email||'-'}</td>
+                        <td><span style="color:var(--warning);font-weight:600;">${d.discount_percentage}%</span></td>
+                    </tr>`).join('') : `<tr><td colspan="5"><div class="empty-state"><i class="fas fa-handshake"></i><p>No dealers. Add your first dealer.</p></div></td></tr>`}
+                </tbody>
+            </table></div>
+        </div>`;
+}
+
+// ==================== PRODUCTS ====================
+function renderProducts() {
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-boxes-stacked"></i> Product Management</div>
+                <button onclick="openModal('createProductModal')" class="success"><i class="fas fa-plus"></i> Add Product</button>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr><th>Product</th><th>Category</th><th>Brand</th><th>Purchase Price</th><th>Selling Price</th><th>Stock</th><th>Action</th></tr></thead>
+                <tbody>${products.length > 0 ? products.map(p=>`
+                    <tr>
+                        <td class="td-strong">${p.name}</td>
+                        <td>${p.category_name||'-'}</td>
+                        <td>${p.brand_name||'-'}</td>
+                        <td><input type="number" id="pp_${p.id}" value="${p.purchase_price}" style="width:90px;padding:6px 10px;font-size:12px;"></td>
+                        <td><input type="number" id="sp_${p.id}" value="${p.selling_price}" style="width:90px;padding:6px 10px;font-size:12px;"></td>
+                        <td><span style="background:rgba(167,139,250,0.1);color:var(--accent2);padding:3px 10px;border-radius:5px;font-size:12px;font-weight:600;">${p.current_stock||0}</span></td>
+                        <td><button onclick="updateProductPrices(${p.id})" class="warning" style="padding:6px 12px;font-size:12px;"><i class="fas fa-pen"></i> Update</button></td>
+                    </tr>`).join('') : `<tr><td colspan="7"><div class="empty-state"><i class="fas fa-box-open"></i><p>No products. Add your first product.</p></div></td></tr>`}
+                </tbody>
+            </table></div>
+        </div>`;
+}
+
+async function updateProductPrices(productId) {
+    const pp = parseFloat(document.getElementById(`pp_${productId}`).value);
+    const sp = parseFloat(document.getElementById(`sp_${productId}`).value);
+    if (!pp||!sp) { alert('Enter valid prices'); return; }
+    showLoading();
+    const r = await apiCall('updateProductPrices', { product_id:productId, purchase_price:pp, selling_price:sp });
+    if (r.success) { await loadAllData(); renderProducts(); } else { alert('Error: '+r.message); }
+    hideLoading();
+}
+
+// ==================== TRANSFER ====================
+function renderTransfer() {
+    const dest = branches.filter(b=>b.branch_name!==currentBranch && b.branch_type!=='main');
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title"><div class="card-title-left"><i class="fas fa-right-left"></i> Transfer Stock to Branches</div></div>
+            <div class="form-grid">
+                <div class="form-group"><label>Product</label>
+                    <select id="transferProduct"><option value="">Select Product</option>
+                    ${products.map(p=>`<option value="${p.id}">${p.name} (Stock: ${p.current_stock||0})</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Destination Branch</label>
+                    <select id="transferToBranch"><option value="">Select Branch</option>
+                    ${dest.map(b=>`<option value="${b.branch_name}">${b.branch_name}</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Quantity</label><input type="number" id="transferQuantity" placeholder="Units to transfer"></div>
+                <div style="display:flex;align-items:flex-end;">
+                    <button onclick="processTransfer()"><i class="fas fa-arrow-right"></i> Transfer</button>
+                </div>
+            </div>
+            <div id="transferResultMsg"></div>
+        </div>
+        <div class="card">
+            <div class="card-title"><div class="card-title-left"><i class="fas fa-clock-rotate-left"></i> Transfer History</div></div>
+            <div class="table-container"><table>
+                <thead><tr><th>Date</th><th>From</th><th>To</th><th>Product</th><th>Quantity</th><th>By</th></tr></thead>
+                <tbody>${stockTransfers.length > 0 ? stockTransfers.map(t=>`
+                    <tr>
+                        <td>${new Date(t.created_at).toLocaleString()}</td>
+                        <td>${t.from_branch_name}</td>
+                        <td>${t.to_branch_name}</td>
+                        <td class="td-strong">${t.product_name}</td>
+                        <td><span style="color:var(--accent3);font-weight:600;">${t.quantity}</span></td>
+                        <td>${t.transferred_by_name||'System'}</td>
+                    </tr>`).join('') : `<tr><td colspan="6"><div class="empty-state"><i class="fas fa-right-left"></i><p>No transfers yet.</p></div></td></tr>`}
+                </tbody>
+            </table></div>
+        </div>`;
+}
+
+async function processTransfer() {
+    const productId = document.getElementById('transferProduct').value;
+    const toBranch = document.getElementById('transferToBranch').value;
+    const qty = parseInt(document.getElementById('transferQuantity').value);
+    if (!productId||!toBranch||!qty) { alert('Please fill all fields'); return; }
+    showLoading();
+    const r = await apiCall('transferStock', { from_branch:currentBranch, to_branch:toBranch, product_id:parseInt(productId), quantity:qty, transferred_by:currentUser.id });
+    if (r.success) {
+        document.getElementById('transferResultMsg').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> ${r.message}</div>`;
+        await loadAllData();
+        setTimeout(() => { document.getElementById('transferResultMsg').innerHTML=''; renderTransfer(); }, 2000);
+    } else {
+        document.getElementById('transferResultMsg').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+// ==================== SALES ====================
+function renderSales() {
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title"><div class="card-title-left"><i class="fas fa-cart-shopping"></i> Create Sale Invoice</div></div>
+            <div class="form-grid">
+                <div class="form-group"><label>Customer</label>
+                    <select id="saleCustomer" onchange="onSaleCustomerChange()">
+                        <option value="">Select Customer</option>
+                        ${customers.map(c=>`<option value="${c.id}">${c.name} (${c.customer_type})</option>`).join('')}
+                    </select>
+                </div>
+                <div class="form-group"><label>Branch</label>
+                    <select id="saleBranch"><option value="">Select Branch</option>
+                    ${branches.map(b=>`<option value="${b.id}">${b.branch_name}</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Payment Type</label>
+                    <select id="paymentType" onchange="onPaymentTypeChange()">
+                        <option value="cash">Cash</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="credit">Credit</option>
+                    </select>
+                </div>
+                <div class="form-group"><label>Product</label>
+                    <select id="saleProduct"><option value="">Select Product</option>
+                    ${products.map(p=>`<option value="${p.id}" data-price="${p.selling_price}">${p.name} — $${p.selling_price} (${p.current_stock} in stock)</option>`).join('')}</select>
+                </div>
+                <div class="form-group"><label>Quantity</label><input type="number" id="saleQuantity" placeholder="Units"></div>
+                <div style="display:flex;align-items:flex-end;">
+                    <button onclick="addToSaleCart()"><i class="fas fa-plus"></i> Add to Cart</button>
+                </div>
+            </div>
+
+            <!-- Discount info banner -->
+            <div id="discountBanner" style="display:none; background:rgba(167,139,250,0.08); border:1px solid rgba(167,139,250,0.2); border-radius:10px; padding:12px 16px; margin-bottom:16px; font-size:13px; color:var(--accent2); display:none; align-items:center; gap:10px;">
+                <i class="fas fa-tag"></i>
+                <span id="discountBannerText"></span>
+            </div>
+
+            <div id="saleCart"></div>
+            <button onclick="completeSale()" class="success" style="width:100%;margin-top:16px;"><i class="fas fa-check-circle"></i> Complete Sale</button>
+            <div id="saleResultMsg" style="margin-top:14px;"></div>
+        </div>`;
+    saleCart = [];
+}
+
+// Returns discount % applicable for current customer + payment type combo
+function getApplicableDiscount() {
+    const customerId = document.getElementById('saleCustomer')?.value;
+    const payType = document.getElementById('paymentType')?.value;
+    if (!customerId || !payType) return 0;
+    const c = customers.find(x => x.id == customerId);
+    if (!c) return 0;
+    // Check if this user can apply discount
+    const isAdmin = currentRole === 'admin';
+    const isMainManager = currentRole === 'manager';
+    const managerAllowed = c.manager_can_discount == 1;
+    if (!isAdmin && !(isMainManager && managerAllowed)) return 0;
+    // Check if discount applies to this payment type
+    let allowedPay = [];
+    try { allowedPay = JSON.parse(c.discount_payment_types || '[]'); } catch(e){}
+    if (!allowedPay.includes(payType)) return 0;
+    return parseFloat(c.discount_percentage) || 0;
+}
+
+function onSaleCustomerChange() { updateDiscountBanner(); }
+function onPaymentTypeChange() { updateDiscountBanner(); renderSaleCart(); }
+
+function updateDiscountBanner() {
+    const banner = document.getElementById('discountBanner');
+    const text = document.getElementById('discountBannerText');
+    if (!banner) return;
+    const disc = getApplicableDiscount();
+    const customerId = document.getElementById('saleCustomer')?.value;
+    const c = customers.find(x => x.id == customerId);
+    if (disc > 0 && c) {
+        banner.style.display = 'flex';
+        text.textContent = `${disc}% discount will be applied for ${c.name} on this ${document.getElementById('paymentType').value} payment.`;
+    } else {
+        banner.style.display = 'none';
+    }
+}
+
+function addToSaleCart() {
+    const productId = document.getElementById('saleProduct').value;
+    const qty = parseInt(document.getElementById('saleQuantity').value);
+    const product = products.find(p=>p.id==productId);
+    if (!productId||!qty||qty<=0) { alert('Select product and valid quantity'); return; }
+    if (qty>(product.current_stock||0)) { alert(`Only ${product.current_stock} in stock`); return; }
+    const disc = getApplicableDiscount();
+    const unitPrice = product.selling_price;
+    const discAmt = unitPrice * qty * (disc / 100);
+    const total = (unitPrice * qty) - discAmt;
+    saleCart.push({ productId, name:product.name, quantity:qty, price:unitPrice, discountPct:disc, discountAmt:discAmt, total });
+    renderSaleCart();
+    document.getElementById('saleQuantity').value = '';
+}
+
+function renderSaleCart() {
+    if (saleCart.length===0) { document.getElementById('saleCart').innerHTML=''; return; }
+    const subtotal = saleCart.reduce((s,i)=>s+(i.price*i.quantity),0);
+    const totalDisc = saleCart.reduce((s,i)=>s+i.discountAmt,0);
+    const grandTotal = subtotal - totalDisc;
+    document.getElementById('saleCart').innerHTML = `
+        <div style="margin-top:16px;">
+            <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:10px;">Sale Cart</div>
+            <div class="table-container"><table>
+                <thead><tr><th>Product</th><th>Qty</th><th>Unit Price</th><th>Discount</th><th>Total</th><th></th></tr></thead>
+                <tbody>
+                    ${saleCart.map((item,i)=>`<tr>
+                        <td class="td-strong">${item.name}</td>
+                        <td>${item.quantity}</td>
+                        <td>$${item.price}</td>
+                        <td>${item.discountPct > 0 ? `<span style="color:var(--warning);font-weight:600;">${item.discountPct}% (-$${item.discountAmt.toFixed(2)})</span>` : '<span style="color:var(--muted);">—</span>'}</td>
+                        <td style="color:var(--success);font-weight:600;">$${item.total.toFixed(2)}</td>
+                        <td><button onclick="removeFromSaleCart(${i})" class="danger" style="padding:5px 10px;font-size:12px;"><i class="fas fa-trash"></i></button></td>
+                    </tr>`).join('')}
+                    ${totalDisc > 0 ? `<tr style="background:rgba(167,139,250,0.05);">
+                        <td colspan="3" style="font-size:12px;color:var(--muted);">Subtotal</td>
+                        <td style="color:var(--warning);font-size:12px;">-$${totalDisc.toFixed(2)}</td>
+                        <td style="color:var(--muted);">$${subtotal.toFixed(2)}</td>
+                        <td></td>
+                    </tr>` : ''}
+                    <tr style="border-top:1px solid var(--border2);">
+                        <td colspan="4" style="font-weight:700;color:var(--muted);font-size:12px;text-transform:uppercase;letter-spacing:.08em;">Grand Total</td>
+                        <td colspan="2" style="font-family:var(--font-display);font-size:20px;font-weight:800;color:var(--success);">$${grandTotal.toFixed(2)}</td>
+                    </tr>
+                </tbody>
+            </table></div>
+        </div>`;
+}
+
+function removeFromSaleCart(i) { saleCart.splice(i,1); renderSaleCart(); }
+
+async function completeSale() {
+    const customerId = document.getElementById('saleCustomer').value;
+    const branchId = document.getElementById('saleBranch').value;
+    const paymentType = document.getElementById('paymentType').value;
+    if (!customerId||!branchId||saleCart.length===0) { alert('Select customer, branch and add items'); return; }
+    const subtotal = saleCart.reduce((s,i)=>s+(i.price*i.quantity),0);
+    const discountAmt = saleCart.reduce((s,i)=>s+i.discountAmt,0);
+    const grandTotal = subtotal - discountAmt;
+    const discPct = subtotal > 0 ? (discountAmt/subtotal*100) : 0;
+    showLoading();
+    const r = await apiCall('createInvoice', {
+        customer_id:parseInt(customerId), branch_id:parseInt(branchId),
+        items: saleCart.map(i=>({ product_id:parseInt(i.productId), quantity:i.quantity, unit_price:i.price, discount_percentage:i.discountPct, total:i.total })),
+        subtotal, discount_amount:discountAmt, discount_percentage:parseFloat(discPct.toFixed(2)), grand_total:grandTotal,
+        payment_type:paymentType, created_by:currentUser.id
+    });
+    if (r.success) {
+        document.getElementById('saleResultMsg').innerHTML = `<div class="alert alert-success"><i class="fas fa-check-circle"></i> Sale complete! Invoice: ${r.invoice_number}${discountAmt>0?' · Discount applied: $'+discountAmt.toFixed(2):''}</div>`;
+        saleCart = []; renderSaleCart(); await loadAllData();
+        setTimeout(() => { document.getElementById('saleResultMsg').innerHTML=''; }, 4000);
+    } else {
+        document.getElementById('saleResultMsg').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+// ==================== CUSTOMERS ====================
+function renderCustomers() {
+    const isAdmin = currentRole === 'admin';
+    const isMainManager = currentRole === 'manager'; // main branch manager
+
+    document.getElementById('mainContent').innerHTML = `
+        <div class="card">
+            <div class="card-title">
+                <div class="card-title-left"><i class="fas fa-users"></i> Customer Management</div>
+                <button onclick="openModal('addCustomerModal')" class="success"><i class="fas fa-plus"></i> Add Customer</button>
+            </div>
+            <div class="table-container"><table>
+                <thead><tr>
+                    <th>Code</th><th>Name</th><th>Phone</th><th>Type</th>
+                    <th>Credit Limit</th><th>Discount %</th><th>Discount On</th>
+                    <th>Manager Can Discount</th><th>Outstanding</th>
+                    ${isAdmin ? '<th>Settings</th>' : ''}
+                </tr></thead>
+                <tbody>${customers.length > 0 ? customers.map(c => {
+                    const allowedPay = (() => { try { return JSON.parse(c.discount_payment_types||'[]'); } catch(e){ return []; } })();
+                    const payBadges = allowedPay.length > 0
+                        ? allowedPay.map(p => `<span style="background:rgba(56,189,248,0.12);color:var(--accent3);padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600;margin-right:3px;">${p}</span>`).join('')
+                        : '<span style="color:var(--muted);font-size:12px;">—</span>';
+                    const managerAllowed = c.manager_can_discount == 1;
+                    const canEdit = isAdmin || (isMainManager && managerAllowed);
+                    return `<tr>
+                        <td><code>${c.customer_code}</code></td>
+                        <td class="td-strong">${c.name}</td>
+                        <td>${c.phone||'-'}</td>
+                        <td>${c.customer_type==='shop_owner'?'<span class="chip chip-wholesale">🏪 Wholesale</span>':'<span class="chip chip-normal">👤 Normal</span>'}</td>
+                        <td>${isAdmin||canEdit ? `<input type="number" id="cl_${c.id}" value="${c.credit_limit||0}" style="width:90px;padding:5px 8px;font-size:12px;" onblur="inlineSaveCredit(${c.id})">` : `$${c.credit_limit||0}`}</td>
+                        <td>${canEdit ? `<input type="number" id="disc_${c.id}" value="${c.discount_percentage||0}" style="width:70px;padding:5px 8px;font-size:12px;" onblur="inlineSaveDiscount(${c.id})">` : `${c.discount_percentage||0}%`}</td>
+                        <td>${payBadges}</td>
+                        <td>
+                            ${managerAllowed
+                                ? '<span style="background:rgba(52,211,153,0.12);color:var(--success);padding:3px 10px;border-radius:5px;font-size:11px;font-weight:600;"><i class="fas fa-check" style="margin-right:4px;"></i>Allowed</span>'
+                                : '<span style="background:rgba(248,113,113,0.1);color:var(--danger);padding:3px 10px;border-radius:5px;font-size:11px;font-weight:600;"><i class="fas fa-xmark" style="margin-right:4px;"></i>Admin Only</span>'}
+                        </td>
+                        <td style="color:${(c.outstanding_balance||0)>0?'var(--danger)':'var(--muted)'};">$${c.outstanding_balance||0}</td>
+                        ${isAdmin ? `<td><button onclick="openCustomerSettings(${c.id})" style="padding:6px 12px;font-size:12px;"><i class="fas fa-sliders"></i> Settings</button></td>` : ''}
+                    </tr>`;
+                }).join('') : `<tr><td colspan="10"><div class="empty-state"><i class="fas fa-users"></i><p>No customers. Add your first customer.</p></div></td></tr>`}
+                </tbody>
+            </table></div>
+        </div>`;
+}
+
+// Inline save helpers
+async function inlineSaveCredit(cid) {
+    const val = parseFloat(document.getElementById(`cl_${cid}`)?.value);
+    if (isNaN(val)) return;
+    const r = await apiCall('updateCreditLimit', { customer_id: cid, credit_limit: val });
+    if (!r.success) alert('Error saving credit limit: ' + r.message);
+    else await loadAllData();
+}
+async function inlineSaveDiscount(cid) {
+    const val = parseFloat(document.getElementById(`disc_${cid}`)?.value);
+    if (isNaN(val)) return;
+    const r = await apiCall('updateCustomerDiscount', { customer_id: cid, discount_percentage: val });
+    if (!r.success) alert('Error saving discount: ' + r.message);
+    else await loadAllData();
+}
+
+// Open customer settings modal (admin only)
+function openCustomerSettings(cid) {
+    const c = customers.find(x => x.id == cid);
+    if (!c) return;
+    let allowed = [];
+    try { allowed = JSON.parse(c.discount_payment_types || '[]'); } catch(e){}
+    document.getElementById('csModalTitle').textContent = c.name;
+    document.getElementById('csCustomerId').value = cid;
+    document.getElementById('csCreditLimit').value = c.credit_limit || 0;
+    document.getElementById('csDiscount').value = c.discount_percentage || 0;
+    document.getElementById('csPayCash').checked = allowed.includes('cash');
+    document.getElementById('csPayCredit').checked = allowed.includes('credit');
+    document.getElementById('csPayCheque').checked = allowed.includes('cheque');
+    document.getElementById('csManagerAllow').checked = c.manager_can_discount == 1;
+    document.getElementById('csResult').innerHTML = '';
+    openModal('customerSettingsModal');
+}
+
+async function saveCustomerSettings() {
+    const cid = document.getElementById('csCustomerId').value;
+    const creditLimit = parseFloat(document.getElementById('csCreditLimit').value) || 0;
+    const discount = parseFloat(document.getElementById('csDiscount').value) || 0;
+    const managerAllow = document.getElementById('csManagerAllow').checked ? 1 : 0;
+    const payTypes = [];
+    if (document.getElementById('csPayCash').checked) payTypes.push('cash');
+    if (document.getElementById('csPayCredit').checked) payTypes.push('credit');
+    if (document.getElementById('csPayCheque').checked) payTypes.push('cheque');
+
+    showLoading();
+    const r = await apiCall('updateCustomerSettings', {
+        customer_id: parseInt(cid),
+        credit_limit: creditLimit,
+        discount_percentage: discount,
+        discount_payment_types: JSON.stringify(payTypes),
+        manager_can_discount: managerAllow
+    });
+    if (r.success) {
+        document.getElementById('csResult').innerHTML = `<div class="alert alert-success" style="margin-top:12px;"><i class="fas fa-check"></i> Settings saved!</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('customerSettingsModal'); renderCustomers(); }, 1500);
+    } else {
+        document.getElementById('csResult').innerHTML = `<div class="alert alert-error" style="margin-top:12px;"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+async function addNewCustomer() {
+    const name = document.getElementById('newCustomerName').value;
+    if (!name) { alert('Name required'); return; }
+    showLoading();
+    const r = await apiCall('createCustomer', {
+        name, phone:document.getElementById('newCustomerPhone').value||'',
+        email:document.getElementById('newCustomerEmail').value||'',
+        address:document.getElementById('newCustomerAddress').value||'',
+        customer_type:document.getElementById('newCustomerType').value,
+        credit_limit: currentRole==='admin'?(parseFloat(document.getElementById('newCustomerCreditLimit').value)||0):0,
+        created_by:currentUser.id
+    });
+    if (r.success) {
+        document.getElementById('addCustomerResult').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> Added! Code: ${r.customer_code}</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('addCustomerModal'); renderCustomers(); }, 1500);
+    } else {
+        document.getElementById('addCustomerResult').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+// ==================== REPORTS ====================
+async function renderReports() {
+    const [daily,weekly,monthly,yearly] = await Promise.all([
+        apiCall('getProfitReport',null,{period:'daily'}), apiCall('getProfitReport',null,{period:'weekly'}),
+        apiCall('getProfitReport',null,{period:'monthly'}), apiCall('getProfitReport',null,{period:'yearly'})
+    ]);
+    const stockVal = products.reduce((s,p)=>s+((p.current_stock||0)*(p.purchase_price||0)),0);
+    const purchTotal = purchases.reduce((s,p)=>s+(p.grand_total||0),0);
+    document.getElementById('mainContent').innerHTML = `
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-calendar-day" style="color:var(--success)"></i> Daily Profit</div>
+                <div class="stat-value green">$${daily.data?.total_profit||0}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-calendar-week" style="color:var(--warning)"></i> Weekly Profit</div>
+                <div class="stat-value amber">$${weekly.data?.total_profit||0}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-calendar-alt" style="color:var(--accent2)"></i> Monthly Profit</div>
+                <div class="stat-value purple">$${monthly.data?.total_profit||0}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-calendar" style="color:var(--danger)"></i> Yearly Profit</div>
+                <div class="stat-value" style="color:var(--danger);">$${yearly.data?.total_profit||0}</div>
+            </div>
+        </div>
+        <div class="stats-grid">
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-warehouse" style="color:var(--accent3)"></i> Total Stock Value</div>
+                <div class="stat-value blue">$${stockVal.toLocaleString()}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-truck" style="color:var(--accent2)"></i> Total Purchases</div>
+                <div class="stat-value purple">$${purchTotal.toLocaleString()}</div>
+            </div>
+            <div class="stat-card">
+                <div class="stat-label"><i class="fas fa-building" style="color:var(--success)"></i> Active Branches</div>
+                <div class="stat-value green">${branches.length}</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title"><div class="card-title-left"><i class="fas fa-chart-bar"></i> Profit Overview</div></div>
+            <canvas id="profitChart" height="80"></canvas>
+        </div>`;
+    setTimeout(() => {
+        const ctx = document.getElementById('profitChart')?.getContext('2d');
+        if (!ctx) return;
+        new Chart(ctx, {
+            type: 'bar',
+            data: {
+                labels: ['Daily','Weekly','Monthly','Yearly'],
+                datasets: [{
+                    label: 'Profit ($)',
+                    data: [daily.data?.total_profit||0, weekly.data?.total_profit||0, monthly.data?.total_profit||0, yearly.data?.total_profit||0],
+                    backgroundColor: ['rgba(52,211,153,0.7)','rgba(251,191,36,0.7)','rgba(167,139,250,0.7)','rgba(248,113,113,0.7)'],
+                    borderColor: ['#34d399','#fbbf24','#a78bfa','#f87171'],
+                    borderWidth: 1, borderRadius: 8
+                }]
+            },
+            options: {
+                responsive: true, maintainAspectRatio: true,
+                plugins: { legend: { display: false } },
+                scales: {
+                    x: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#8888aa' } },
+                    y: { grid: { color: 'rgba(255,255,255,0.04)' }, ticks: { color: '#8888aa' } }
+                }
+            }
+        });
+    }, 100);
+}
+
+// ==================== CREATE FUNCS ====================
+async function createBranch() {
+    const d = {
+        branch_name: document.getElementById('branchName').value,
+        branch_code: document.getElementById('branchCode').value || ('BR'+Date.now()),
+        location: document.getElementById('branchLocation').value,
+        manager_name: document.getElementById('branchManager').value,
+        username: document.getElementById('branchUsername').value,
+        password: document.getElementById('branchPassword').value,
+        email: document.getElementById('branchEmail').value,
+        phone: document.getElementById('branchPhone').value,
+        created_by: currentUser.id
+    };
+    if (!d.branch_name||!d.username||!d.password) { alert('Name, Username, Password required'); return; }
+    showLoading();
+    const r = await apiCall('createBranch', d);
+    if (r.success) {
+        document.getElementById('createBranchResult').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> ${r.message}</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('createBranchModal'); renderBranches(); }, 2000);
+    } else {
+        document.getElementById('createBranchResult').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+async function createDealer() {
+    const d = {
+        name: document.getElementById('dealerName').value,
+        contact_person: document.getElementById('dealerContact').value,
+        phone: document.getElementById('dealerPhone').value,
+        email: document.getElementById('dealerEmail').value,
+        address: document.getElementById('dealerAddress').value,
+        discount_percentage: parseFloat(document.getElementById('dealerDefaultDiscount').value)||0,
+        created_by: currentUser.id
+    };
+    if (!d.name) { alert('Name required'); return; }
+    showLoading();
+    const r = await apiCall('createDealer', d);
+    if (r.success) {
+        document.getElementById('createDealerResult').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> ${r.message}</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('createDealerModal'); renderDealers(); }, 2000);
+    } else {
+        document.getElementById('createDealerResult').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+async function createProduct() {
+    const d = {
+        name: document.getElementById('productName').value,
+        category_id: document.getElementById('productCategory').value||null,
+        brand_id: document.getElementById('productBrand').value||null,
+        purchase_price: parseFloat(document.getElementById('productPurchasePrice').value),
+        selling_price: parseFloat(document.getElementById('productSellingPrice').value),
+        created_by: currentUser.id
+    };
+    if (!d.name||!d.purchase_price||!d.selling_price) { alert('Name, Purchase Price, Selling Price required'); return; }
+    showLoading();
+    const r = await apiCall('createProduct', d);
+    if (r.success) {
+        document.getElementById('createProductResult').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> ${r.message}</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('createProductModal'); renderProducts(); }, 2000);
+    } else {
+        document.getElementById('createProductResult').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+async function processPurchase() {
+    const dealerId = document.getElementById('purchaseDealer').value;
+    const productId = document.getElementById('purchaseProduct').value;
+    const qty = parseInt(document.getElementById('purchaseQuantity').value);
+    const price = parseFloat(document.getElementById('purchasePrice').value);
+    if (!dealerId||!productId||!qty||!price) { alert('Fill all fields'); return; }
+    showLoading();
+    const dealer = dealers.find(d=>d.id==dealerId);
+    const product = products.find(p=>p.id==productId);
+    const mainBranch = branches.find(b=>b.branch_type==='main');
+    const sub = qty*price, disc = sub*((dealer?.discount_percentage||0)/100), grand = sub-disc;
+    const r = await apiCall('createPurchase', {
+        dealer_id:parseInt(dealerId), branch_id:mainBranch?mainBranch.id:1,
+        items:[{ product_id:parseInt(productId), quantity:qty, unit_price:price, discount_percentage:dealer?.discount_percentage||0, total:grand }],
+        total_amount:sub, discount_amount:disc, grand_total:grand, created_by:currentUser.id
+    });
+    if (r.success) {
+        document.getElementById('purchaseResult').innerHTML = `<div class="alert alert-success"><i class="fas fa-check"></i> Purchased ${qty} × ${product.name} for $${grand.toFixed(2)}</div>`;
+        await loadAllData();
+        setTimeout(() => { closeModal('purchaseModal'); renderDashboard(); }, 2000);
+    } else {
+        document.getElementById('purchaseResult').innerHTML = `<div class="alert alert-error"><i class="fas fa-circle-exclamation"></i> ${r.message}</div>`;
+    }
+    hideLoading();
+}
+
+// ==================== MODALS ====================
+function openModal(id) {
+    const m = document.getElementById(id);
+    if (!m) return;
+    m.classList.add('open');
+    if (id==='purchaseModal') {
+        document.getElementById('purchaseDealer').innerHTML = '<option value="">Select Dealer</option>'+dealers.map(d=>`<option value="${d.id}">${d.name} (${d.discount_percentage}% off)</option>`).join('');
+        document.getElementById('purchaseProduct').innerHTML = '<option value="">Select Product</option>'+products.map(p=>`<option value="${p.id}">${p.name} (Stock: ${p.current_stock||0})</option>`).join('');
+    }
+    if (id==='createProductModal') {
+        document.getElementById('productCategory').innerHTML = '<option value="">Select Category</option>'+categories.map(c=>`<option value="${c.id}">${c.name}</option>`).join('');
+        document.getElementById('productBrand').innerHTML = '<option value="">Select Brand</option>'+brands.map(b=>`<option value="${b.id}">${b.name}</option>`).join('');
+    }
+}
+
+function closeModal(id) {
+    const m = document.getElementById(id);
+    if (m) m.classList.remove('open');
+}
+
+window.onclick = e => { if (e.target.classList.contains('modal')) e.target.classList.remove('open'); };
+
+// ==================== INIT ====================
+document.addEventListener('DOMContentLoaded', () => {
+    if (loadSession()) {
+        applyUserUI();
+        document.getElementById('loginPage').style.display = 'none';
+        document.getElementById('mainApp').style.display = 'block';
+        loadAllData().then(() => renderTabs());
+    }
+    document.getElementById('loginPassword')?.addEventListener('keydown', e => { if (e.key==='Enter') login(); });
+    document.getElementById('loginUsername')?.addEventListener('keydown', e => { if (e.key==='Enter') login(); });
+});
+</script>
+</body>
+</html>
